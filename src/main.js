@@ -549,8 +549,19 @@ els.analyze.onclick = async () => {
   setBusy(true);
   try {
     let info;
-    try { setStatus('Analyzing link…'); info = await analyzeFast(urls[0]); }
-    catch (fastError) { logLine(`Fast analyze unavailable (${fastError.message}) — using browser engine`); info = await analyzeWithRelayFallback(urls[0]); }
+    try {
+      setStatus('Analyzing link…');
+      info = await analyzeFast(urls[0]);
+      // Server path is instant but YouTube caps it at 360p (PO Token);
+      // browser engine fetches the full HD list in the background.
+      analyzeWithRelayFallback(urls[0]).then((full) => {
+        if ((full.formats?.length ?? 0) > (info.formats?.length ?? 0) && currentUrl === urls[0]) {
+          showInfo(full, urls[0]);
+          setStatus('Full quality list loaded — pick any quality, then hit Download.');
+          logLine(`Full list: ${full.formats.length} formats`);
+        }
+      }).catch(() => {});
+    } catch (fastError) { logLine(`Fast analyze unavailable (${fastError.message}) — using browser engine`); info = await analyzeWithRelayFallback(urls[0]); }
     showInfo(info, urls[0]);
     setStatus(urls.length > 1
       ? `Showing first link. ${urls.length} links queued — use the queue button to download all.`
