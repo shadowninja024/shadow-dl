@@ -4,10 +4,7 @@
   "framework": "vite",
   "functions": {
     "api/proxy.js": {
-      "maxDuration": 300,
-      "regions": [
-        "bom1"
-      ]
+      "maxDuration": 300
     }
   },
   "headers": [
@@ -43,5 +40,8 @@
       "source": "/sw.js"
     }
   ],
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "regions": [
+    "bom1"
+  ]
 }
