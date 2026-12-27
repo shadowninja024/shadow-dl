@@ -296,6 +296,7 @@ function compactGroups(groups) {
   }).filter((g) => g.formats.length);
 }
 function renderQualities(info, isPlaylist) {
+  if (!els.qualitiesBox) return; // All-qualities list removed in v1.6.1 — presets only
   const allGroups = isPlaylist ? [] : groupFormats(info);
   const total = allGroups.reduce((n, g) => n + g.formats.length, 0);
   const groups = showAllFormats ? allGroups : compactGroups(allGroups);

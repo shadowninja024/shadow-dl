@@ -18,7 +18,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg>
       </span>
       <span class="brand-name">Shadow<span>DL</span></span>
-      <span class="version-badge" title="Version">v1.6.0</span>
+      <span class="version-badge" title="Version">v1.6.1</span>
     </a>
     <button id="installBtn" class="ghost-btn" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v6"/><path d="m9 10.5 3 3 3-3"/></svg>
@@ -78,12 +78,6 @@
       <h3 class="field-label">Quick presets</h3>
       <div id="presetGrid" class="preset-grid" role="radiogroup" aria-label="Quick presets"></div>
       <p class="hint">MP3 bitrate above the source audio quality only makes a bigger file — most sources cap around 128–160 kbps.</p>
-      <div id="qualitiesBox" hidden>
-        <h3 class="field-label">All qualities</h3>
-        <p class="hint">One row per quality — tap one, then Download (always visible below).</p>
-        <div id="qualityGroups" class="quality-groups"></div>
-      </div>
-      <p id="qualitiesNote" class="hint" hidden></p>
       <div id="progressBox" hidden>
         <div class="progress-track"><div id="progressBar"></div></div>
         <p id="progressText" class="hint"></p>
@@ -160,6 +154,7 @@
     <details class="card fold" id="changelogFold">
       <summary>Changelog</summary>
       <ul class="plain-list">
+        <li><strong>v1.6.1 — 2026-12-28:</strong> Removed the All qualities list — Quick presets only, clean and simple.</li>
         <li><strong>v1.6.0 — 2026-12-28:</strong> Clean quality list — one row per quality (no more 49-row wall; full raw list behind "Show all formats") and the Download button sticks to the bottom, always visible.</li>
         <li><strong>v1.5.1 — 2026-12-28:</strong> Qualities appear in ~5s (server fast path, ready formats download instantly); full HD quality list loads in background and replaces it automatically.</li>
         <li><strong>v1.5.0 — 2026-12-27:</strong> Fast server analyze (native yt-dlp on Vercel, qualities in seconds) + instant download start for ready video+audio/audio formats. HD video-only still merges on device. Browser engine is automatic fallback.</li>
@@ -177,7 +172,7 @@
 
     <footer class="footer">
       <p>Only download content you own or have the rights to save. Respect each site's terms and copyright law.</p>
-      <p>ShadowDL v1.6.0 · Open source under <a href="https://github.com/shadowninja024/shadow-dl" rel="noopener">AGPL-3.0</a> · Powered by <a href="https://github.com/Project516/yt-dlp-wasm" rel="noopener">yt-dlp-wasm</a> and <a href="https://github.com/yt-dlp/yt-dlp" rel="noopener">yt-dlp</a></p>
+      <p>ShadowDL v1.6.1 · Open source under <a href="https://github.com/shadowninja024/shadow-dl" rel="noopener">AGPL-3.0</a> · Powered by <a href="https://github.com/Project516/yt-dlp-wasm" rel="noopener">yt-dlp-wasm</a> and <a href="https://github.com/yt-dlp/yt-dlp" rel="noopener">yt-dlp</a></p>
     </footer>
   </main>
 
