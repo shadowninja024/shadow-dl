@@ -1,5 +1,6 @@
 import './style.css';
 import { createYtDlp, removeLeftovers } from '@project516/yt-dlp-wasm';
+import { groupFormats } from './formats.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -8,6 +9,8 @@ const els = {
   status: $('statusLine'), engineNote: $('engineNote'),
   result: $('resultCard'), thumb: $('thumbImg'), title: $('metaTitle'), sub: $('metaSub'),
   thumbBtn: $('thumbBtn'), presets: $('presetGrid'),
+  qualitiesBox: $('qualitiesBox'), qualityGroups: $('qualityGroups'),
+  qualitiesNote: $('qualitiesNote'), downloadLabel: $('downloadLabel'),
   progressBox: $('progressBox'), bar: $('progressBar'), progressText: $('progressText'),
   download: $('downloadBtn'), cancel: $('cancelBtn'),
   doneBox: $('doneBox'), doneFiles: $('doneFiles'),
@@ -27,6 +30,7 @@ let cookiesText = '';
 let currentInfo = null;
 let currentUrl = '';
 let selectedPreset = 'mp4-720';
+let selectedFormat = null; // exact quality row; null = use selectedPreset
 let busy = false;
 let lastErrorDetail = '';
 let wakeLock = null;
@@ -195,6 +199,90 @@ function presetOptions(preset) {
   if (postprocessors.length) options.postprocessors = postprocessors;
   return options;
 }
+function exactFormatOptions(row) {
+  const options = {
+    concurrent_fragment_downloads: 4,
+    outtmpl: '%(title).120B [%(id)s].%(ext)s',
+    restrictfilenames: false,
+    windowsfilenames: true,
+    retries: 5,
+    fragment_retries: 5,
+    format: row.downloadFormat,
+  };
+  if (row.mergeOutputFormat) options.merge_output_format = row.mergeOutputFormat;
+  const postprocessors = [];
+  const subs = els.subs.value;
+  if (subs !== 'none' && row.kind !== 'audio') {
+    options.writesubtitles = true;
+    options.writeautomaticsub = true;
+    options.subtitleslangs = ['en.*', 'en'];
+    options.subtitlesformat = 'srt/best';
+    if (subs === 'embed') postprocessors.push({ key: 'FFmpegEmbedSubtitle' });
+  }
+  if (postprocessors.length) options.postprocessors = postprocessors;
+  return options;
+}
+function currentSelectionLabel() {
+  return selectedFormat
+    ? selectedFormat.selectionLabel
+    : PRESETS.find((preset) => preset.id === selectedPreset).name;
+}
+function updateDownloadLabel() {
+  els.downloadLabel.textContent = `Download ${currentSelectionLabel()}`;
+}
+function refreshSelectionUI() {
+  for (const el of els.presets.children) {
+    el.setAttribute('aria-checked', String(!selectedFormat && el.dataset.presetId === selectedPreset));
+  }
+  for (const el of els.qualityGroups.querySelectorAll('.quality-row')) {
+    el.setAttribute('aria-checked', String(
+      selectedFormat !== null && el.dataset.formatId === selectedFormat.formatId
+      && el.dataset.kind === selectedFormat.kind));
+  }
+  updateDownloadLabel();
+}
+function renderQualities(info, isPlaylist) {
+  const groups = isPlaylist ? [] : groupFormats(info);
+  els.qualityGroups.innerHTML = '';
+  els.qualitiesBox.hidden = !groups.length;
+  els.qualitiesNote.hidden = groups.length > 0;
+  els.qualitiesNote.textContent = isPlaylist
+    ? 'Playlist and queue downloads use the Quick presets above. Analyze a single video to see all its qualities.'
+    : 'This site did not list individual qualities — the Quick presets above still work.';
+  for (const group of groups) {
+    const section = document.createElement('div');
+    section.className = 'quality-group';
+    const heading = document.createElement('h4');
+    heading.textContent = group.title;
+    section.append(heading);
+    for (const row of group.formats) {
+      const btn = document.createElement('button');
+      btn.className = 'quality-row';
+      btn.setAttribute('role', 'radio');
+      btn.dataset.formatId = row.formatId;
+      btn.dataset.kind = row.kind;
+      const main = document.createElement('span');
+      main.className = 'q-main';
+      const label = document.createElement('span');
+      label.className = 'q-label';
+      label.textContent = row.label;
+      const detail = document.createElement('span');
+      detail.className = 'q-detail';
+      detail.textContent = [
+        row.resolution, row.ext, row.codecLabel, row.bitrateLabel,
+        row.mergeLabel, ...row.notes, `id ${row.formatId}`,
+      ].filter(Boolean).join(' · ');
+      main.append(label, detail);
+      const size = document.createElement('span');
+      size.className = 'q-size';
+      size.textContent = row.sizeLabel;
+      btn.append(main, size);
+      btn.onclick = () => { selectedFormat = row; refreshSelectionUI(); };
+      section.append(btn);
+    }
+    els.qualityGroups.append(section);
+  }
+}
 function renderPresets(info) {
   els.presets.innerHTML = '';
   for (const preset of PRESETS) {
@@ -204,15 +292,17 @@ function renderPresets(info) {
     else size = formatSize(info, preset.height, preset.videoOnly);
     const btn = document.createElement('button');
     btn.className = 'preset';
+    btn.dataset.presetId = preset.id;
     btn.setAttribute('role', 'radio');
-    btn.setAttribute('aria-checked', String(preset.id === selectedPreset));
+    btn.setAttribute('aria-checked', String(!selectedFormat && preset.id === selectedPreset));
     btn.innerHTML = `<span class="p-name"></span><span class="p-sub"></span>`;
     btn.querySelector('.p-name').textContent = preset.name;
     btn.querySelector('.p-sub').textContent = size ? `${preset.sub} · ~${fmtBytes(size)}` : preset.sub;
     btn.onclick = () => {
       selectedPreset = preset.id;
-      for (const el of els.presets.children) el.setAttribute('aria-checked', 'false');
-      btn.setAttribute('aria-checked', 'true');
+      selectedFormat = null;
+      refreshSelectionUI();
+      onUrlChange();
     };
     els.presets.append(btn);
   }
@@ -331,7 +421,10 @@ function showInfo(info, url) {
   els.thumb.hidden = !thumb;
   els.thumbBtn.hidden = !thumb;
   els.thumbBtn.onclick = () => downloadThumbnail(thumb, info.title);
+  selectedFormat = null;
   renderPresets(isPlaylist ? first : info);
+  renderQualities(info, isPlaylist);
+  refreshSelectionUI();
   els.doneBox.hidden = true;
   els.progressBox.hidden = true;
   els.result.hidden = false;
@@ -353,11 +446,11 @@ async function downloadThumbnail(thumbUrl, title) {
     setStatus('Thumbnail saved.');
   } catch (error) { showError(error); setStatus(''); }
 }
-async function runDownload(info, url, preset, onEvent) {
+async function runDownload(info, url, options, onEvent) {
   const ytdlp = await getEngine();
   await holdWakeLock();
   try {
-    return await ytdlp.download(info ?? url, presetOptions(preset), {
+    return await ytdlp.download(info ?? url, options, {
       onProgress: onEvent ?? showProgress,
     });
   } finally { releaseWakeLock(); }
@@ -373,7 +466,7 @@ els.analyze.onclick = async () => {
     showInfo(info, urls[0]);
     setStatus(urls.length > 1
       ? `Showing first link. ${urls.length} links queued — use the queue button to download all.`
-      : 'Pick a format and hit Download.');
+      : 'Pick a preset or an exact quality below, then hit Download.');
   } catch (error) { showError(error); setStatus(''); }
   finally { setBusy(false); }
 };
@@ -381,12 +474,14 @@ els.analyze.onclick = async () => {
 els.download.onclick = async () => {
   if (!currentInfo) return;
   const preset = PRESETS.find((p) => p.id === selectedPreset);
+  const label = currentSelectionLabel();
+  const options = selectedFormat ? exactFormatOptions(selectedFormat) : presetOptions(preset);
   els.errorCard.hidden = true;
   els.doneBox.hidden = true;
   setBusy(true);
-  setStatus(`Downloading ${preset.name}…`);
+  setStatus(`Downloading ${label}…`);
   try {
-    const files = await runDownload(currentInfo, currentUrl, preset);
+    const files = await runDownload(currentInfo, currentUrl, options);
     presentFiles(files);
     els.bar.classList.remove('indeterminate');
     els.bar.style.width = '100%';
@@ -394,7 +489,7 @@ els.download.onclick = async () => {
     setStatus('Download complete.');
     saveHistory({
       title: currentInfo.title ?? currentUrl, url: currentUrl,
-      preset: preset.name, date: Date.now(),
+      preset: label, date: Date.now(),
     });
   } catch (error) {
     if (!busy) return; // cancelled
@@ -444,7 +539,7 @@ els.queueBtn.onclick = async () => {
       const info = await analyze(urls[i]);
       titleEl.textContent = info.title ?? urls[i];
       state.textContent = 'Downloading…';
-      const files = await runDownload(info, urls[i], preset, (event) => {
+      const files = await runDownload(info, urls[i], presetOptions(preset), (event) => {
         if (event.type === 'download' && event.totalBytes) {
           state.textContent = `${Math.min(100, event.downloadedBytes / event.totalBytes * 100).toFixed(0)}%`;
         } else if (event.type === 'postprocessor') state.textContent = 'Converting…';

@@ -6,13 +6,20 @@ device via [@project516/yt-dlp-wasm](https://github.com/Project516/yt-dlp-wasm)
 (Pyodide + ffmpeg.wasm). Hosted on Vercel; the only server piece is a small
 CORS relay function. No accounts, no PIN, no file storage.
 
-**Live version: v1.0.0** (badge + changelog are on the site itself).
+**Live version: v1.1.0** (badge + changelog are on the site itself).
 
 ## Features
 
 - Paste a link → analyze → metadata card (thumbnail, title, uploader, duration)
-- Presets: Best MP4, 1080p/720p/480p/360p MP4, video-only, MP3 320/256/192/128
-  kbps (with an honest note that source audio caps real quality), original audio
+- Quick presets: Best MP4, 1080p/720p/480p/360p MP4, video-only, MP3
+  320/256/192/128 kbps (with an honest note that source audio caps real
+  quality), original audio
+- **All qualities**: every real format the site offers, grouped as
+  Video + Audio / Video — best audio added / Audio only, each row showing
+  quality, resolution, container, codec, bitrate, size and format id.
+  Tapping a row downloads exactly that format (video-only rows merge with
+  best audio into MP4 or MKV depending on codec). Queue/playlist downloads
+  keep using the Quick presets
 - Estimated file sizes per preset, live progress (% / speed / ETA), cancel
 - Multi-link queue (one link per line, sequential, per-item status)
 - Paste-from-clipboard, drag-and-drop links, playlist support (downloads all items)
@@ -73,7 +80,7 @@ the Hobby plan). If abuse becomes a problem, add a PIN later:
 ```bash
 npm install
 npm run dev     # Vite dev server; /ytdlp/snapshot.bin is served from node_modules
-npm test        # proxy handler tests (mocked fetch/DNS)
+npm test        # proxy handler + format grouping/labelling tests
 npm run build   # production build into dist/ (includes ytdlp/snapshot.bin)
 ```
 
