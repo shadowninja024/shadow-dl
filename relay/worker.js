@@ -39,7 +39,7 @@ function blockedHost(hostname) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const origin = request.headers.get('origin') ?? '';
     const referer = request.headers.get('referer') ?? '';
     const allowed = ALLOWED_ORIGINS.has(origin)
@@ -84,6 +84,22 @@ export default {
       if (!HOP.has(name.toLowerCase()) && typeof value === 'string') {
         try { headers.set(name, value); } catch { /* skip */ }
       }
+    }
+
+    // Permanent server-side YouTube cookies (optional): set the YT_COOKIES
+    // secret in Cloudflare to the full Netscape cookies.txt content. It is
+    // injected only for YouTube/Google hosts and only when the visitor did
+    // not supply their own Cookie header. Never commit cookies to the repo.
+    if (env?.YT_COOKIES && !headers.has('cookie')
+        && /(^|\.)(youtube\.com|youtube-nocookie\.com|googlevideo\.com|ytimg\.com)$/.test(target.hostname)) {
+      const pairs = [];
+      for (const line of String(env.YT_COOKIES).split('\n')) {
+        const t = line.trim();
+        if (!t || (t.startsWith('#') && !t.startsWith('#HttpOnly_'))) continue;
+        const parts = t.replace(/^#HttpOnly_/, '').split('\t');
+        if (parts.length >= 7) pairs.push(`${parts[5]}=${parts[6]}`);
+      }
+      if (pairs.length) headers.set('cookie', pairs.join('; '));
     }
     let upstream;
     try {
