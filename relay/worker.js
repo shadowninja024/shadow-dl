@@ -90,7 +90,7 @@ export default {
     // secret in Cloudflare to the full Netscape cookies.txt content. It is
     // injected only for YouTube/Google hosts and only when the visitor did
     // not supply their own Cookie header. Never commit cookies to the repo.
-    if (env?.YT_COOKIES && !headers.has('cookie')
+    if (env?.YT_COOKIES
         && /(^|\.)(youtube\.com|youtube-nocookie\.com|googlevideo\.com|ytimg\.com)$/.test(target.hostname)) {
       const pairs = [];
       for (const line of String(env.YT_COOKIES).split('\n')) {
@@ -99,7 +99,10 @@ export default {
         const parts = t.replace(/^#HttpOnly_/, '').split('\t');
         if (parts.length >= 7) pairs.push(`${parts[5]}=${parts[6]}`);
       }
-      if (pairs.length) headers.set('cookie', pairs.join('; '));
+      if (pairs.length) {
+        const existing = headers.get('cookie');
+        headers.set('cookie', existing ? `${existing}; ${pairs.join('; ')}` : pairs.join('; '));
+      }
     }
     let upstream;
     try {
