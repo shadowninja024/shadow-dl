@@ -16,7 +16,8 @@ def ensure_deno():
     if os.path.exists(path):
         return path
     url = "https://dl.deno.land/release/v2.9.10/deno-x86_64-unknown-linux-gnu.zip"
-    data = urllib.request.urlopen(url, timeout=50).read()
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    data = urllib.request.urlopen(req, timeout=50).read()
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         z.extract("deno", "/tmp")
     os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
