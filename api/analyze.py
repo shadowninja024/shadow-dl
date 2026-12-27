@@ -12,7 +12,7 @@ def analyze(url):
     opts = {"quiet": True, "no_warnings": True, "skip_download": True,
             "noplaylist": True, "playlistend": 50, "socket_timeout": 15,
             "retries": 1, "extractor_retries": 1, "ignore_no_formats_error": True,
-            "extractor_args": {"youtube": {"player_client": ["android_vr", "tv", "web"]}}}
+            "extractor_args": {"youtube": {"player_client": ["web", "android_vr"]}}}
     cookies = os.environ.get("YT_COOKIES", "").strip()
     if cookies:
         fd, path = tempfile.mkstemp(suffix=".txt")
