@@ -7,12 +7,27 @@ from http.server import BaseHTTPRequestHandler
 
 FMT_KEYS = ("format_id","ext","height","width","fps","vcodec","acodec","tbr","abr","vbr","filesize","filesize_approx","format_note","url","protocol")
 
+
+def ensure_deno():
+    """Vercel Python has no JS runtime; yt-dlp-ejs needs deno/node to
+    unlock YouTube formats. Fetch deno once into /tmp (warm reuse)."""
+    import stat, urllib.request, zipfile, io
+    path = "/tmp/deno"
+    if os.path.exists(path):
+        return path
+    url = "https://dl.deno.land/release/v2.9.10/deno-x86_64-unknown-linux-gnu.zip"
+    data = urllib.request.urlopen(url, timeout=50).read()
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        z.extract("deno", "/tmp")
+    os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+    return path
+
 def analyze(url):
     import yt_dlp
     opts = {"quiet": True, "no_warnings": True, "skip_download": True,
             "noplaylist": True, "playlistend": 50, "socket_timeout": 15,
             "retries": 1, "extractor_retries": 1, "ignore_no_formats_error": True,
-            "extractor_args": {"youtube": {"player_client": ["web", "android_vr"]}}}
+            "extractor_args": {"youtube": {"player_client": ["web", "android_vr"]}}, "js_runtimes": {"deno": {"path": ensure_deno()}}}
     cookies = os.environ.get("YT_COOKIES", "").strip()
     if cookies:
         fd, path = tempfile.mkstemp(suffix=".txt")
