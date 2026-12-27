@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vercel/
+*.log
+.DS_Store
+cookies.txt
+public/icon-192.png
+public/icon-512.png

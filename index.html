@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ShadowDL — Download video &amp; audio in your browser</title>
+  <meta name="description" content="Paste a link, pick MP4 or MP3, download. yt-dlp runs entirely in your browser — no uploads, no server storage." />
+  <meta name="theme-color" content="#0b0b14" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+</head>
+<body>
+  <div class="bg" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg>
+      </span>
+      <span class="brand-name">Shadow<span>DL</span></span>
+      <span class="version-badge" title="Version">v1.0.0</span>
+    </a>
+    <button id="installBtn" class="ghost-btn" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v6"/><path d="m9 10.5 3 3 3-3"/></svg>
+      Install app
+    </button>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Download video &amp; audio,<br /><span class="grad">right in your browser.</span></h1>
+      <p class="sub">Paste a link from YouTube or 1,800+ other yt-dlp-supported sites. Extraction and conversion run on <strong>your device</strong> — nothing is uploaded or stored on a server.</p>
+    </section>
+
+    <section class="card" id="dropCard">
+      <label class="field-label" for="urlInput">Video / audio link <span class="hint">— one per line for a queue</span></label>
+      <textarea id="urlInput" rows="2" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+        placeholder="https://www.youtube.com/watch?v=…"></textarea>
+      <div class="row gap">
+        <button id="pasteBtn" class="ghost-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+          Paste
+        </button>
+        <button id="clearBtn" class="ghost-btn">Clear</button>
+        <span class="spacer"></span>
+        <span id="queueCount" class="hint" hidden></span>
+      </div>
+
+      <div class="row gap options-row">
+        <label class="select-wrap">Subtitles
+          <select id="subsSelect">
+            <option value="none" selected>None</option>
+            <option value="file">Download .srt/.vtt file</option>
+            <option value="embed">Embed into MP4</option>
+          </select>
+        </label>
+        <label class="check-wrap"><input type="checkbox" id="thumbCheck" checked /> Embed cover + tags in MP3</label>
+      </div>
+
+      <button id="analyzeBtn" class="primary-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <span>Analyze link</span>
+      </button>
+      <button id="queueBtn" class="primary-btn alt" hidden><span>Download queue with selected format</span></button>
+      <p id="engineNote" class="hint center">First use loads the downloader engine (~20 MB, then cached). Works best in current Chrome/Brave, Firefox or Safari.</p>
+      <p id="statusLine" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="resultCard" hidden>
+      <div class="meta">
+        <img id="thumbImg" alt="" referrerpolicy="no-referrer" />
+        <div class="meta-text">
+          <h2 id="metaTitle"></h2>
+          <p id="metaSub" class="hint"></p>
+          <button id="thumbBtn" class="ghost-btn small">Download thumbnail</button>
+        </div>
+      </div>
+      <h3 class="field-label">Choose format</h3>
+      <div id="presetGrid" class="preset-grid" role="radiogroup" aria-label="Format"></div>
+      <p class="hint">MP3 bitrate above the source audio quality only makes a bigger file — most sources cap around 128–160 kbps.</p>
+      <div id="progressBox" hidden>
+        <div class="progress-track"><div id="progressBar"></div></div>
+        <p id="progressText" class="hint"></p>
+      </div>
+      <div class="row gap">
+        <button id="downloadBtn" class="primary-btn grow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg>
+          <span>Download</span>
+        </button>
+        <button id="cancelBtn" class="danger-btn" hidden>Cancel</button>
+      </div>
+      <div id="doneBox" hidden>
+        <p class="done-line">Ready — your file:</p>
+        <div id="doneFiles" class="done-files"></div>
+      </div>
+    </section>
+
+    <section class="card" id="queueCard" hidden>
+      <h3 class="field-label">Queue</h3>
+      <ul id="queueList" class="queue-list"></ul>
+    </section>
+
+    <section class="card" id="errorCard" hidden>
+      <h3 class="error-title">Something went wrong</h3>
+      <p id="errorText"></p>
+      <div class="row gap">
+        <button id="copyErrorBtn" class="ghost-btn small">Copy error details</button>
+        <button id="dismissErrorBtn" class="ghost-btn small">Dismiss</button>
+      </div>
+    </section>
+
+    <details class="card fold" id="advancedFold">
+      <summary>Advanced — cookies for sign-in-only content</summary>
+      <p class="hint">Some videos need a logged-in session. You can load a Netscape <code>cookies.txt</code> exported from your own browser. It stays in this tab's memory only, is never saved, and is sent through this site's relay to the target site — only use cookies you trust this site with, ideally from a throwaway account.</p>
+      <div class="row gap">
+        <label class="ghost-btn file-btn">Load cookies.txt<input id="cookiesInput" type="file" accept=".txt,text/plain" hidden /></label>
+        <button id="cookiesClearBtn" class="ghost-btn" hidden>Remove cookies</button>
+        <span id="cookiesState" class="hint">No cookies loaded</span>
+      </div>
+    </details>
+
+    <section class="card" id="historyCard" hidden>
+      <div class="row">
+        <h3 class="field-label grow">Recent downloads</h3>
+        <button id="historyClearBtn" class="ghost-btn small">Clear history</button>
+      </div>
+      <ul id="historyList" class="history-list"></ul>
+      <p class="hint">History is stored only in this browser.</p>
+    </section>
+
+    <details class="card fold">
+      <summary>How it works &amp; limits</summary>
+      <ul class="plain-list">
+        <li><strong>Your browser does the work.</strong> ShadowDL runs yt-dlp (via WebAssembly/Pyodide) and ffmpeg.wasm on your device. A small relay on this domain only forwards requests that browsers are not allowed to read cross-origin; files are never stored on a server.</li>
+        <li><strong>Supported sites:</strong> everything yt-dlp supports (YouTube, TikTok, Instagram, X, SoundCloud, Vimeo and 1,800+ more), except DRM-protected content.</li>
+        <li><strong>First load</strong> downloads ~20 MB of engine (cached afterwards). Long or 4K videos need lots of phone memory/storage and may fail on low-end devices.</li>
+        <li><strong>YouTube may sometimes refuse</strong> requests coming from this site's relay IP ("sign in to confirm you're not a bot"). Trying again later, another quality, or loading cookies can help.</li>
+        <li>Keep this tab open and the screen on while downloading.</li>
+      </ul>
+    </details>
+
+    <details class="card fold" id="changelogFold">
+      <summary>Changelog</summary>
+      <ul class="plain-list">
+        <li><strong>v1.0.0 — 2026-12-27:</strong> First release. Browser-side yt-dlp + ffmpeg.wasm, MP4/MP3/M4A presets with size estimates, multi-link queue, subtitles, thumbnail + MP3 cover/tags, cookies.txt import (memory only), local history, installable PWA with share target, Vercel CORS relay.</li>
+      </ul>
+    </details>
+
+    <footer class="footer">
+      <p>Only download content you own or have the rights to save. Respect each site's terms and copyright law.</p>
+      <p>ShadowDL v1.0.0 · Open source under <a href="https://github.com/shadowninja024/shadow-dl" rel="noopener">AGPL-3.0</a> · Powered by <a href="https://github.com/Project516/yt-dlp-wasm" rel="noopener">yt-dlp-wasm</a> and <a href="https://github.com/yt-dlp/yt-dlp" rel="noopener">yt-dlp</a></p>
+    </footer>
+  </main>
+
+  <details class="card fold log-fold" id="logFold">
+    <summary>Technical log</summary>
+    <pre id="logBox" aria-live="off"></pre>
+  </details>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

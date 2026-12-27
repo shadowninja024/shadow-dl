@@ -1,0 +1,532 @@
+import './style.css';
+import { createYtDlp, removeLeftovers } from '@project516/yt-dlp-wasm';
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  url: $('urlInput'), analyze: $('analyzeBtn'), queueBtn: $('queueBtn'),
+  paste: $('pasteBtn'), clear: $('clearBtn'), queueCount: $('queueCount'),
+  status: $('statusLine'), engineNote: $('engineNote'),
+  result: $('resultCard'), thumb: $('thumbImg'), title: $('metaTitle'), sub: $('metaSub'),
+  thumbBtn: $('thumbBtn'), presets: $('presetGrid'),
+  progressBox: $('progressBox'), bar: $('progressBar'), progressText: $('progressText'),
+  download: $('downloadBtn'), cancel: $('cancelBtn'),
+  doneBox: $('doneBox'), doneFiles: $('doneFiles'),
+  queueCard: $('queueCard'), queueList: $('queueList'),
+  errorCard: $('errorCard'), errorText: $('errorText'),
+  copyError: $('copyErrorBtn'), dismissError: $('dismissErrorBtn'),
+  subs: $('subsSelect'), thumbCheck: $('thumbCheck'),
+  cookiesInput: $('cookiesInput'), cookiesClear: $('cookiesClearBtn'), cookiesState: $('cookiesState'),
+  historyCard: $('historyCard'), historyList: $('historyList'), historyClear: $('historyClearBtn'),
+  log: $('logBox'), drop: $('dropCard'), install: $('installBtn'),
+};
+
+// ---------- state ----------
+let engine = null;
+let enginePromise = null;
+let cookiesText = '';
+let currentInfo = null;
+let currentUrl = '';
+let selectedPreset = 'mp4-720';
+let busy = false;
+let lastErrorDetail = '';
+let wakeLock = null;
+const objectUrls = [];
+
+// ---------- helpers ----------
+const fmtBytes = (n) => {
+  if (!n || !Number.isFinite(n)) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i += 1; }
+  return `${n >= 100 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
+};
+const fmtDuration = (s) => {
+  if (!s && s !== 0) return '';
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+    : `${m}:${String(sec).padStart(2, '0')}`;
+};
+const fmtEta = (s) => (s == null || !Number.isFinite(s) ? '' : ` · ${fmtDuration(s)} left`);
+function setStatus(text) { els.status.textContent = text ?? ''; }
+function logLine(line) {
+  els.log.textContent += `${line}\n`;
+  els.log.scrollTop = els.log.scrollHeight;
+}
+function extractUrls(text) {
+  return [...new Set((text.match(/https?:\/\/[^\s<>"']+/gi) ?? [])
+    .map((u) => u.replace(/[)\].,;]+$/, '')))];
+}
+function plainError(error) {
+  const msg = String(error?.message ?? error ?? 'Unknown error');
+  const rules = [
+    [/sign in to confirm|not a bot|captcha/i, 'The site is asking this relay to prove it is not a bot. Try again later, or load cookies.txt from your own logged-in browser under Advanced.'],
+    [/private video|members[- ]only|login required|sign in/i, 'This content needs a logged-in account. Load cookies.txt under Advanced and try again.'],
+    [/age[- ]restricted|confirm your age/i, 'This content is age-restricted and needs logged-in cookies (Advanced section).'],
+    [/video unavailable|removed|deleted|does not exist|404/i, 'That link is unavailable — it may be removed, private, or region-blocked.'],
+    [/unsupported url|no suitable extractor/i, 'yt-dlp does not support that link. Check the URL, or try the direct video page link.'],
+    [/drm/i, 'This content is DRM-protected and cannot be downloaded.'],
+    [/jsPI|JavaScript Promise Integration/i, 'Your browser is too old for the downloader engine. Update Chrome/Brave, Firefox or Safari and retry.'],
+    [/quota|storage|no space|disk full/i, 'Your device ran out of browser storage for this file. Free up space or pick a lower quality.'],
+    [/memory|out of memory|allocation/i, 'Your device ran out of memory. Pick a lower quality or a shorter video.'],
+    [/403|forbidden/i, 'The site refused the download (403). Try another quality, retry later, or load cookies.txt under Advanced.'],
+    [/429|rate.?limit|too many requests/i, 'Too many requests right now. Wait a minute and try again.'],
+    [/network|fetch|timed? ?out|connection/i, 'Network problem while talking to the site. Check your connection and retry.'],
+    [/requested format is not available/i, 'That format is not available for this link. Pick another format above.'],
+    [/unable to obtain file audio codec|no audio/i, 'This video appears to have no audio track, so there is nothing to convert to MP3. Try an MP4 format.'],
+  ];
+  for (const [re, text] of rules) if (re.test(msg)) return text;
+  return 'The download failed. The technical log below has the exact reason — copy it if you need help.';
+}
+function showError(error) {
+  lastErrorDetail = [error?.message, error?.traceback].filter(Boolean).join('\n') || String(error);
+  els.errorText.textContent = plainError(error);
+  els.errorCard.hidden = false;
+  els.errorCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+els.dismissError.onclick = () => { els.errorCard.hidden = true; };
+els.copyError.onclick = async () => {
+  await navigator.clipboard.writeText(lastErrorDetail).catch(() => {});
+  els.copyError.textContent = 'Copied';
+  setTimeout(() => { els.copyError.textContent = 'Copy error details'; }, 1500);
+};
+
+// ---------- engine ----------
+async function getEngine() {
+  if (engine) return engine;
+  if (!enginePromise) {
+    setStatus('Loading downloader engine… (first time ~20 MB, then cached)');
+    enginePromise = createYtDlp({
+      corsProxy: `${location.origin}/api/proxy`,
+      storage: 'opfs',
+      snapshotURL: '/ytdlp/snapshot.bin',
+      cookies: cookiesText || undefined,
+      onLog: (line) => logLine(line),
+    }).then((instance) => {
+      engine = instance;
+      els.engineNote.textContent = 'Engine ready — extraction and conversion happen on your device.';
+      return instance;
+    }).catch((error) => { enginePromise = null; throw error; });
+  }
+  return enginePromise;
+}
+function resetEngine() {
+  try { engine?.terminate(); } catch { /* already closed */ }
+  engine = null;
+  enginePromise = null;
+}
+async function holdWakeLock() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* unsupported */ }
+}
+function releaseWakeLock() { wakeLock?.release().catch(() => {}); wakeLock = null; }
+document.addEventListener('visibilitychange', () => {
+  if (busy && document.visibilityState === 'visible' && !wakeLock) holdWakeLock();
+});
+
+// ---------- presets ----------
+function formatSize(info, heightCap, audioOnly) {
+  const formats = info?.formats ?? [];
+  const sizeOf = (f) => f.filesize ?? f.filesize_approx
+    ?? (f.tbr && info.duration ? (f.tbr * 1000 / 8) * info.duration : null);
+  const best = (list) => list.map(sizeOf).filter(Boolean).sort((a, b) => b - a)[0] ?? null;
+  const audio = best(formats.filter((f) => f.acodec && f.acodec !== 'none'
+    && (!f.vcodec || f.vcodec === 'none')));
+  if (audioOnly) return audio;
+  const video = best(formats.filter((f) => f.vcodec && f.vcodec !== 'none'
+    && (!heightCap || (f.height ?? 0) <= heightCap)));
+  const combined = best(formats.filter((f) => f.vcodec && f.vcodec !== 'none'
+    && f.acodec && f.acodec !== 'none' && (!heightCap || (f.height ?? 0) <= heightCap)));
+  if (video && audio) return video + audio;
+  return combined ?? video;
+}
+const PRESETS = [
+  { id: 'mp4-best', name: 'Best MP4', sub: 'Highest quality', kind: 'video', height: null,
+    format: 'bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b[ext=mp4]/b' },
+  { id: 'mp4-1080', name: 'MP4 1080p', sub: 'Full HD', kind: 'video', height: 1080,
+    format: 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b' },
+  { id: 'mp4-720', name: 'MP4 720p', sub: 'HD, phone-friendly', kind: 'video', height: 720,
+    format: 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b' },
+  { id: 'mp4-480', name: 'MP4 480p', sub: 'Smaller file', kind: 'video', height: 480,
+    format: 'bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]/b' },
+  { id: 'mp4-360', name: 'MP4 360p', sub: 'Smallest video', kind: 'video', height: 360,
+    format: 'bv*[height<=360][ext=mp4]+ba[ext=m4a]/bv*[height<=360]+ba/b[height<=360]/b' },
+  { id: 'video-only', name: 'Video only', sub: 'No audio track', kind: 'video', height: null, videoOnly: true,
+    format: 'bv*[ext=mp4]/bv*/b' },
+  { id: 'mp3-320', name: 'MP3 320k', sub: 'Audio', kind: 'mp3', bitrate: 320 },
+  { id: 'mp3-256', name: 'MP3 256k', sub: 'Audio', kind: 'mp3', bitrate: 256 },
+  { id: 'mp3-192', name: 'MP3 192k', sub: 'Audio', kind: 'mp3', bitrate: 192 },
+  { id: 'mp3-128', name: 'MP3 128k', sub: 'Audio, small', kind: 'mp3', bitrate: 128 },
+  { id: 'audio-orig', name: 'Original audio', sub: 'Best source, no re-encode', kind: 'audio' },
+];
+function presetOptions(preset) {
+  const options = {
+    concurrent_fragment_downloads: 4,
+    outtmpl: '%(title).120B [%(id)s].%(ext)s',
+    restrictfilenames: false,
+    windowsfilenames: true,
+    retries: 5,
+    fragment_retries: 5,
+  };
+  const postprocessors = [];
+  if (preset.kind === 'video') {
+    options.format = preset.format;
+    options.merge_output_format = 'mp4';
+  } else if (preset.kind === 'mp3') {
+    options.format = 'ba/b';
+    postprocessors.push({
+      key: 'FFmpegExtractAudio', preferredcodec: 'mp3',
+      preferredquality: String(preset.bitrate),
+    });
+    if (els.thumbCheck.checked) {
+      options.writethumbnail = true;
+      postprocessors.push({ key: 'FFmpegMetadata' }, { key: 'EmbedThumbnail' });
+    }
+  } else {
+    options.format = 'ba[ext=m4a]/ba/b';
+  }
+  const subs = els.subs.value;
+  if (subs !== 'none' && preset.kind === 'video') {
+    options.writesubtitles = true;
+    options.writeautomaticsub = true;
+    options.subtitleslangs = ['en.*', 'en'];
+    options.subtitlesformat = 'srt/best';
+    if (subs === 'embed') postprocessors.push({ key: 'FFmpegEmbedSubtitle' });
+  }
+  if (postprocessors.length) options.postprocessors = postprocessors;
+  return options;
+}
+function renderPresets(info) {
+  els.presets.innerHTML = '';
+  for (const preset of PRESETS) {
+    let size = null;
+    if (preset.kind === 'mp3' && info?.duration) size = preset.bitrate * 1000 / 8 * info.duration;
+    else if (preset.kind === 'audio') size = formatSize(info, null, true);
+    else size = formatSize(info, preset.height, preset.videoOnly);
+    const btn = document.createElement('button');
+    btn.className = 'preset';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(preset.id === selectedPreset));
+    btn.innerHTML = `<span class="p-name"></span><span class="p-sub"></span>`;
+    btn.querySelector('.p-name').textContent = preset.name;
+    btn.querySelector('.p-sub').textContent = size ? `${preset.sub} · ~${fmtBytes(size)}` : preset.sub;
+    btn.onclick = () => {
+      selectedPreset = preset.id;
+      for (const el of els.presets.children) el.setAttribute('aria-checked', 'false');
+      btn.setAttribute('aria-checked', 'true');
+    };
+    els.presets.append(btn);
+  }
+}
+
+// ---------- history ----------
+const HISTORY_KEY = 'shadowdl-history-v1';
+const loadHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) ?? []; } catch { return []; } };
+function saveHistory(entry) {
+  const items = [entry, ...loadHistory()].slice(0, 30);
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(items));
+  renderHistory();
+}
+function renderHistory() {
+  const items = loadHistory();
+  els.historyCard.hidden = !items.length;
+  els.historyList.innerHTML = '';
+  for (const item of items) {
+    const li = document.createElement('li');
+    const title = document.createElement('span');
+    title.className = 'q-title';
+    title.textContent = item.title;
+    const meta = document.createElement('span');
+    meta.className = 'hint';
+    meta.textContent = `${item.preset} · ${new Date(item.date).toLocaleDateString()}`;
+    const again = document.createElement('button');
+    again.className = 'ghost-btn small';
+    again.textContent = 'Re-analyze';
+    again.onclick = () => { els.url.value = item.url; onUrlChange(); els.analyze.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    li.append(title, meta, again);
+    els.historyList.append(li);
+  }
+}
+els.historyClear.onclick = () => { localStorage.removeItem(HISTORY_KEY); renderHistory(); };
+
+// ---------- core flow ----------
+function setBusy(value) {
+  busy = value;
+  els.analyze.disabled = value;
+  els.download.disabled = value;
+  els.queueBtn.disabled = value;
+  els.cancel.hidden = !value;
+}
+function showProgress(event) {
+  els.progressBox.hidden = false;
+  if (event.type === 'postprocessor') {
+    els.bar.classList.add('indeterminate');
+    els.progressText.textContent = `Converting on your device (${event.postprocessor})… keep this tab open.`;
+    return;
+  }
+  const { downloadedBytes, totalBytes, speed, eta, status } = event;
+  if (totalBytes) {
+    const pct = Math.min(100, downloadedBytes / totalBytes * 100);
+    els.bar.classList.remove('indeterminate');
+    els.bar.style.width = `${pct}%`;
+    els.progressText.textContent = `${pct.toFixed(1)}% · ${fmtBytes(downloadedBytes)} of ${fmtBytes(totalBytes)}`
+      + (speed ? ` · ${fmtBytes(speed)}/s` : '') + fmtEta(eta);
+  } else {
+    els.bar.classList.add('indeterminate');
+    els.progressText.textContent = status === 'finished'
+      ? 'Download finished, preparing file…'
+      : `Downloading… ${fmtBytes(downloadedBytes)}${speed ? ` · ${fmtBytes(speed)}/s` : ''}`;
+  }
+}
+function presentFiles(files) {
+  els.doneBox.hidden = false;
+  els.doneFiles.innerHTML = '';
+  for (const file of files) {
+    const blob = file.file ?? new Blob([file.data], { type: file.mimeType });
+    const url = URL.createObjectURL(blob);
+    objectUrls.push(url);
+    const row = document.createElement('div');
+    row.className = 'done-file';
+    const name = document.createElement('span');
+    name.className = 'fname';
+    name.textContent = `${file.name} (${fmtBytes(blob.size)})`;
+    const save = document.createElement('a');
+    save.className = 'save-btn';
+    save.href = url;
+    save.download = file.name;
+    save.textContent = 'Save file';
+    row.append(name, save);
+    if (navigator.canShare?.({ files: [new File([blob], file.name, { type: file.mimeType })] })) {
+      const share = document.createElement('button');
+      share.className = 'ghost-btn';
+      share.textContent = 'Share';
+      share.onclick = () => navigator.share({
+        files: [new File([blob], file.name, { type: file.mimeType })],
+        title: file.name,
+      }).catch(() => {});
+      row.append(share);
+    }
+    els.doneFiles.append(row);
+  }
+}
+async function analyze(url) {
+  const ytdlp = await getEngine();
+  setStatus('Analyzing link…');
+  return ytdlp.extractInfo(url, { skip_download: true });
+}
+function showInfo(info, url) {
+  currentInfo = info;
+  currentUrl = url;
+  const isPlaylist = info._type === 'playlist' || Array.isArray(info.entries);
+  const first = isPlaylist ? info.entries?.[0] : info;
+  els.title.textContent = info.title ?? first?.title ?? 'Untitled';
+  const bits = [
+    info.uploader ?? info.channel ?? first?.uploader,
+    info.duration ? fmtDuration(info.duration) : '',
+    isPlaylist ? `${info.entries?.length ?? '?'} items — download gets all of them` : '',
+    info.extractor_key ?? info.extractor,
+  ].filter(Boolean);
+  els.sub.textContent = bits.join(' · ');
+  const thumb = info.thumbnail ?? first?.thumbnail ?? info.thumbnails?.at(-1)?.url;
+  els.thumb.src = thumb ?? '';
+  els.thumb.hidden = !thumb;
+  els.thumbBtn.hidden = !thumb;
+  els.thumbBtn.onclick = () => downloadThumbnail(thumb, info.title);
+  renderPresets(isPlaylist ? first : info);
+  els.doneBox.hidden = true;
+  els.progressBox.hidden = true;
+  els.result.hidden = false;
+  els.result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+async function downloadThumbnail(thumbUrl, title) {
+  try {
+    setStatus('Fetching thumbnail…');
+    const res = await fetch(`/api/proxy?url=${encodeURIComponent(thumbUrl)}`, {
+      headers: { 'X-Ytdlp-Headers': '{}' },
+    });
+    if (!res.ok) throw new Error(`Thumbnail fetch failed (${res.status})`);
+    const blob = await res.blob();
+    const ext = (blob.type.split('/')[1] ?? 'jpg').replace('jpeg', 'jpg');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(title ?? 'thumbnail').slice(0, 80)}.${ext}`;
+    a.click();
+    setStatus('Thumbnail saved.');
+  } catch (error) { showError(error); setStatus(''); }
+}
+async function runDownload(info, url, preset, onEvent) {
+  const ytdlp = await getEngine();
+  await holdWakeLock();
+  try {
+    return await ytdlp.download(info ?? url, presetOptions(preset), {
+      onProgress: onEvent ?? showProgress,
+    });
+  } finally { releaseWakeLock(); }
+}
+
+els.analyze.onclick = async () => {
+  const urls = extractUrls(els.url.value);
+  if (!urls.length) { showError(new Error('Paste a valid http(s) link first.')); return; }
+  els.errorCard.hidden = true;
+  setBusy(true);
+  try {
+    const info = await analyze(urls[0]);
+    showInfo(info, urls[0]);
+    setStatus(urls.length > 1
+      ? `Showing first link. ${urls.length} links queued — use the queue button to download all.`
+      : 'Pick a format and hit Download.');
+  } catch (error) { showError(error); setStatus(''); }
+  finally { setBusy(false); }
+};
+
+els.download.onclick = async () => {
+  if (!currentInfo) return;
+  const preset = PRESETS.find((p) => p.id === selectedPreset);
+  els.errorCard.hidden = true;
+  els.doneBox.hidden = true;
+  setBusy(true);
+  setStatus(`Downloading ${preset.name}…`);
+  try {
+    const files = await runDownload(currentInfo, currentUrl, preset);
+    presentFiles(files);
+    els.bar.classList.remove('indeterminate');
+    els.bar.style.width = '100%';
+    els.progressText.textContent = 'Done. Tap Save file to keep it.';
+    setStatus('Download complete.');
+    saveHistory({
+      title: currentInfo.title ?? currentUrl, url: currentUrl,
+      preset: preset.name, date: Date.now(),
+    });
+  } catch (error) {
+    if (!busy) return; // cancelled
+    showError(error); setStatus('');
+  } finally { setBusy(false); }
+};
+
+els.cancel.onclick = () => {
+  setBusy(false);
+  resetEngine(); // terminate() stops the worker; next use reloads the engine
+  els.progressText.textContent = 'Cancelled.';
+  setStatus('Cancelled. The engine will reload on your next download.');
+};
+
+// ---------- queue ----------
+function onUrlChange() {
+  const urls = extractUrls(els.url.value);
+  els.queueCount.hidden = urls.length < 2;
+  els.queueCount.textContent = urls.length > 1 ? `${urls.length} links queued` : '';
+  els.queueBtn.hidden = urls.length < 2;
+  if (urls.length > 1) {
+    els.queueBtn.querySelector('span').textContent =
+      `Download all ${urls.length} links (${PRESETS.find((p) => p.id === selectedPreset).name})`;
+  }
+}
+els.url.addEventListener('input', onUrlChange);
+els.queueBtn.onclick = async () => {
+  const urls = extractUrls(els.url.value);
+  const preset = PRESETS.find((p) => p.id === selectedPreset);
+  els.errorCard.hidden = true;
+  els.queueCard.hidden = false;
+  els.queueList.innerHTML = '';
+  const rows = urls.map((url) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="q-title"></span><span class="q-state">Waiting</span>';
+    li.querySelector('.q-title').textContent = url;
+    els.queueList.append(li);
+    return li;
+  });
+  setBusy(true);
+  const allFiles = [];
+  for (let i = 0; i < urls.length; i += 1) {
+    const state = rows[i].querySelector('.q-state');
+    const titleEl = rows[i].querySelector('.q-title');
+    try {
+      state.textContent = 'Analyzing…'; state.className = 'q-state run';
+      const info = await analyze(urls[i]);
+      titleEl.textContent = info.title ?? urls[i];
+      state.textContent = 'Downloading…';
+      const files = await runDownload(info, urls[i], preset, (event) => {
+        if (event.type === 'download' && event.totalBytes) {
+          state.textContent = `${Math.min(100, event.downloadedBytes / event.totalBytes * 100).toFixed(0)}%`;
+        } else if (event.type === 'postprocessor') state.textContent = 'Converting…';
+      });
+      allFiles.push(...files);
+      state.textContent = 'Done'; state.className = 'q-state ok';
+      saveHistory({ title: info.title ?? urls[i], url: urls[i], preset: preset.name, date: Date.now() });
+    } catch (error) {
+      state.textContent = 'Failed'; state.className = 'q-state err';
+      logLine(`Queue item failed (${urls[i]}): ${error.message}`);
+      if (!busy) break; // cancelled
+    }
+  }
+  setBusy(false);
+  if (allFiles.length) {
+    els.result.hidden = false;
+    presentFiles(allFiles);
+    setStatus(`Queue finished — ${allFiles.length} file(s) ready to save.`);
+  }
+};
+
+// ---------- input helpers ----------
+els.paste.onclick = async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) { els.url.value = text.trim(); onUrlChange(); els.analyze.click(); }
+  } catch {
+    setStatus('Clipboard access was blocked — long-press the box and tap Paste.');
+    els.url.focus();
+  }
+};
+els.clear.onclick = () => { els.url.value = ''; onUrlChange(); els.url.focus(); };
+for (const eventName of ['dragover', 'dragenter']) {
+  els.drop.addEventListener(eventName, (e) => { e.preventDefault(); els.drop.classList.add('dragging'); });
+}
+for (const eventName of ['dragleave', 'drop']) {
+  els.drop.addEventListener(eventName, (e) => { e.preventDefault(); els.drop.classList.remove('dragging'); });
+}
+els.drop.addEventListener('drop', (e) => {
+  const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+  if (text) { els.url.value = text.trim(); onUrlChange(); }
+});
+
+// ---------- cookies ----------
+els.cookiesInput.onchange = async () => {
+  const file = els.cookiesInput.files?.[0];
+  if (!file) return;
+  cookiesText = await file.text();
+  resetEngine();
+  els.cookiesState.textContent = `Cookies loaded (${fmtBytes(file.size)}) — memory only, gone when the tab closes.`;
+  els.cookiesClear.hidden = false;
+  setStatus('Cookies loaded. Analyze your link again.');
+};
+els.cookiesClear.onclick = () => {
+  cookiesText = '';
+  els.cookiesInput.value = '';
+  resetEngine();
+  els.cookiesState.textContent = 'No cookies loaded';
+  els.cookiesClear.hidden = true;
+};
+
+// ---------- PWA / share target / init ----------
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  els.install.hidden = false;
+});
+els.install.onclick = async () => { await installPrompt?.prompt(); els.install.hidden = true; };
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+removeLeftovers().catch(() => {});
+renderHistory();
+{
+  const params = new URLSearchParams(location.search);
+  const shared = extractUrls([params.get('url'), params.get('text'), params.get('title')]
+    .filter(Boolean).join(' '));
+  if (shared.length) {
+    els.url.value = shared.join('\n');
+    onUrlChange();
+    setStatus('Link received — tap Analyze.');
+  }
+}
+window.addEventListener('beforeunload', () => objectUrls.forEach((u) => URL.revokeObjectURL(u)));
