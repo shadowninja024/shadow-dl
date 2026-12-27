@@ -440,7 +440,7 @@ async function analyze(url) {
   setStatus('Analyzing link…');
   try {
     const t0 = performance.now();
-    const info = await ytdlp.extractInfo(url, { skip_download: true, socket_timeout: 20, retries: 1, extractor_retries: 1 });
+    const info = await ytdlp.extractInfo(url, { skip_download: true, noplaylist: true, playlistend: 50, socket_timeout: 20, retries: 1, extractor_retries: 1 });
     logLine(`Analyzed in ${((performance.now() - t0) / 1000).toFixed(1)}s — ${(info.formats ?? []).length} formats`);
     return info;
   } catch (error) {
@@ -452,7 +452,7 @@ async function analyze(url) {
       setStatus(`YouTube is bot-checking this connection — retrying as ${client}…`);
       try {
         return await ytdlp.extractInfo(url, {
-          skip_download: true, socket_timeout: 20, retries: 1, extractor_retries: 1,
+          skip_download: true, noplaylist: true, playlistend: 50, socket_timeout: 20, retries: 1, extractor_retries: 1,
           extractor_args: { youtube: { player_client: [client] } },
         });
       } catch (retryError) { lastError = retryError; }
