@@ -37,7 +37,7 @@ class handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "Valid http(s) link required"})
             self._send(200, analyze(url))
         except Exception as e:
-            self._send(502, {"error": str(e)[:400]})
+            self._send(502, {"error": str(e)[:400], "cookies_env_present": bool(os.environ.get("YT_COOKIES")), "cookies_env_len": len(os.environ.get("YT_COOKIES",""))})
     def _send(self, code, obj):
         data = json.dumps(obj).encode()
         self.send_response(code)
