@@ -402,7 +402,24 @@ function presentFiles(files) {
 async function analyze(url) {
   const ytdlp = await getEngine();
   setStatus('Analyzing link…');
-  return ytdlp.extractInfo(url, { skip_download: true });
+  try {
+    return await ytdlp.extractInfo(url, { skip_download: true });
+  } catch (error) {
+    // YouTube bot-checks some relay IPs/clients. Retry as other official
+    // YouTube clients before giving up (cookies remain the last resort).
+    if (!/sign in to confirm|not a bot/i.test(String(error?.message ?? error))) throw error;
+    let lastError = error;
+    for (const client of ['android_vr', 'ios', 'tv', 'mweb']) {
+      setStatus(`YouTube is bot-checking this connection — retrying as ${client}…`);
+      try {
+        return await ytdlp.extractInfo(url, {
+          skip_download: true,
+          extractor_args: { youtube: { player_client: [client] } },
+        });
+      } catch (retryError) { lastError = retryError; }
+    }
+    throw lastError;
+  }
 }
 function showInfo(info, url) {
   currentInfo = info;
