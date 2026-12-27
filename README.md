@@ -6,7 +6,7 @@ device via [@project516/yt-dlp-wasm](https://github.com/Project516/yt-dlp-wasm)
 (Pyodide + ffmpeg.wasm). Hosted on Vercel; the only server piece is a small
 CORS relay function. No accounts, no PIN, no file storage.
 
-**Live version: v1.6.1** (badge + changelog are on the site itself).
+**Live version: v1.6.2** (badge + changelog are on the site itself).
 
 ## Features
 

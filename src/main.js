@@ -271,7 +271,7 @@ function refreshSelectionUI() {
   for (const el of els.presets.children) {
     el.setAttribute('aria-checked', String(!selectedFormat && el.dataset.presetId === selectedPreset));
   }
-  for (const el of els.qualityGroups.querySelectorAll('.quality-row')) {
+  for (const el of els.qualityGroups?.querySelectorAll('.quality-row') ?? []) {
     el.setAttribute('aria-checked', String(
       selectedFormat !== null && el.dataset.formatId === selectedFormat.formatId
       && el.dataset.kind === selectedFormat.kind));
