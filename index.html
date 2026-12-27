@@ -18,7 +18,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg>
       </span>
       <span class="brand-name">Shadow<span>DL</span></span>
-      <span class="version-badge" title="Version">v1.3.0</span>
+      <span class="version-badge" title="Version">v1.4.0</span>
     </a>
     <button id="installBtn" class="ghost-btn" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v6"/><path d="m9 10.5 3 3 3-3"/></svg>
@@ -115,10 +115,17 @@
       </div>
     </section>
 
-    <details class="card fold log-fold" id="logFold" hidden>
-      <summary>Debug log — only needed if something fails</summary>
-      <pre id="logBox" aria-live="off"></pre>
-    </details>
+    <section class="terminal" id="logFold" hidden aria-label="Live log">
+      <div class="terminal-head">
+        <span class="term-dots"><i></i><i></i><i></i></span>
+        <span class="term-title">shadow-dl — live log</span>
+        <button id="logToggleBtn" class="term-toggle" type="button" aria-expanded="true">–</button>
+      </div>
+      <div class="terminal-body" id="terminalBody">
+        <canvas id="matrixCanvas" aria-hidden="true"></canvas>
+        <pre id="logBox" aria-live="off"></pre>
+      </div>
+    </section>
 
     <details class="card fold" id="advancedFold">
       <summary>Advanced — cookies for sign-in-only content</summary>
@@ -153,6 +160,7 @@
     <details class="card fold" id="changelogFold">
       <summary>Changelog</summary>
       <ul class="plain-list">
+        <li><strong>v1.4.0 — 2026-12-27:</strong> Matrix-style live log terminal — watch extraction/download steps running in real time; tap – to collapse.</li>
         <li><strong>v1.3.0 — 2026-12-27:</strong> Permanent server-side YouTube cookies on the relay — full quality list (up to 2160p) for everyone, anywhere, no cookie loading needed.</li>
         <li><strong>v1.2.0 — 2026-12-27:</strong> Relay moved to Cloudflare Worker (shadow-dl-relay) with the Vercel relay as automatic fallback. YouTube may still limit anonymous HD (PO Token) — load cookies.txt under Advanced for full qualities.</li>
         <li><strong>v1.1.2 — 2026-12-27:</strong> YouTube bot-check fight: relay moved to a different region and, if YouTube still says "sign in to confirm you're not a bot", the site automatically retries as other official YouTube clients (Android VR, iOS, TV, mobile web) before asking for cookies.</li>
@@ -164,7 +172,7 @@
 
     <footer class="footer">
       <p>Only download content you own or have the rights to save. Respect each site's terms and copyright law.</p>
-      <p>ShadowDL v1.3.0 · Open source under <a href="https://github.com/shadowninja024/shadow-dl" rel="noopener">AGPL-3.0</a> · Powered by <a href="https://github.com/Project516/yt-dlp-wasm" rel="noopener">yt-dlp-wasm</a> and <a href="https://github.com/yt-dlp/yt-dlp" rel="noopener">yt-dlp</a></p>
+      <p>ShadowDL v1.4.0 · Open source under <a href="https://github.com/shadowninja024/shadow-dl" rel="noopener">AGPL-3.0</a> · Powered by <a href="https://github.com/Project516/yt-dlp-wasm" rel="noopener">yt-dlp-wasm</a> and <a href="https://github.com/yt-dlp/yt-dlp" rel="noopener">yt-dlp</a></p>
     </footer>
   </main>
 

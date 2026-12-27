@@ -57,12 +57,43 @@ const fmtDuration = (s) => {
     : `${m}:${String(sec).padStart(2, '0')}`;
 };
 const fmtEta = (s) => (s == null || !Number.isFinite(s) ? '' : ` · ${fmtDuration(s)} left`);
-function setStatus(text) { els.status.textContent = text ?? ''; }
+function setStatus(text) { els.status.textContent = text ?? ''; if (text) logLine(`> ${text}`); }
+let logLines = 0;
 function logLine(line) {
-  if (els.logFold) els.logFold.hidden = false;
-  els.log.textContent += `${line}\n`;
+  if (els.logFold) { els.logFold.hidden = false; startMatrix(); }
+  const t = new Date().toTimeString().slice(0, 8);
+  els.log.textContent += `[${t}] ${line}\n`;
+  if (++logLines > 300) { els.log.textContent = els.log.textContent.split('\n').slice(-300).join('\n'); logLines = 300; }
   els.log.scrollTop = els.log.scrollHeight;
 }
+// Matrix rain behind the live log
+let matrixTimer = null;
+function startMatrix() {
+  const canvas = document.getElementById('matrixCanvas');
+  if (!canvas || matrixTimer || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ctx = canvas.getContext('2d');
+  const chars = 'アイウエオカキクケコサシスセソ0123456789ABCDEF<>/\\{}[]#$%&*+=';
+  let cols = [];
+  const resize = () => {
+    canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
+    cols = Array.from({ length: Math.ceil(canvas.width / 14) }, () => Math.random() * -40);
+  };
+  resize(); addEventListener('resize', resize);
+  matrixTimer = setInterval(() => {
+    if (els.logFold.hidden || els.logFold.classList.contains('collapsed') || document.hidden) return;
+    ctx.fillStyle = 'rgba(2,6,4,0.16)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#00ff8c'; ctx.font = '13px monospace';
+    cols.forEach((y, i) => {
+      ctx.fillText(chars[Math.random() * chars.length | 0], i * 14, y * 14);
+      cols[i] = y * 14 > canvas.height && Math.random() > 0.976 ? 0 : y + 1;
+    });
+  }, 66);
+}
+document.getElementById('logToggleBtn')?.addEventListener('click', (e) => {
+  const collapsed = els.logFold.classList.toggle('collapsed');
+  e.currentTarget.textContent = collapsed ? '+' : '–';
+  e.currentTarget.setAttribute('aria-expanded', String(!collapsed));
+});
 function extractUrls(text) {
   return [...new Set((text.match(/https?:\/\/[^\s<>"']+/gi) ?? [])
     .map((u) => u.replace(/[)\].,;]+$/, '')))];
