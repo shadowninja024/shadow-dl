@@ -278,8 +278,27 @@ function refreshSelectionUI() {
   }
   updateDownloadLabel();
 }
+let showAllFormats = false;
+function compactGroups(groups) {
+  // One row per quality (1440p, 1080p, ...) — best codec/container wins.
+  // The full raw list is behind "Show all formats".
+  return groups.map((group) => {
+    const byLabel = new Map();
+    for (const row of group.formats) {
+      const score = (row.ext === 'MP4' ? 4 : 0) + (/H\.264/.test(row.codecLabel ?? '') ? 3 : 0)
+        + (/HLS/.test(row.detail ?? row.mergeLabel ?? '') ? -2 : 0);
+      const prev = byLabel.get(row.label);
+      if (!prev || score > prev._score) byLabel.set(row.label, { ...row, _score: score });
+    }
+    let formats = [...byLabel.values()];
+    if (group.title.startsWith('Audio')) formats = formats.slice(0, 4);
+    return { ...group, formats };
+  }).filter((g) => g.formats.length);
+}
 function renderQualities(info, isPlaylist) {
-  const groups = isPlaylist ? [] : groupFormats(info);
+  const allGroups = isPlaylist ? [] : groupFormats(info);
+  const total = allGroups.reduce((n, g) => n + g.formats.length, 0);
+  const groups = showAllFormats ? allGroups : compactGroups(allGroups);
   els.qualityGroups.innerHTML = '';
   els.qualitiesBox.hidden = !groups.length;
   els.qualitiesNote.hidden = groups.length > 0;
@@ -318,6 +337,13 @@ function renderQualities(info, isPlaylist) {
       section.append(btn);
     }
     els.qualityGroups.append(section);
+  }
+  if (total > groups.reduce((n, g) => n + g.formats.length, 0) || showAllFormats) {
+    const toggle = document.createElement('button');
+    toggle.className = 'ghost-btn small';
+    toggle.textContent = showAllFormats ? 'Show fewer qualities' : `Show all ${total} formats`;
+    toggle.onclick = () => { showAllFormats = !showAllFormats; renderQualities(info, isPlaylist); refreshSelectionUI(); };
+    els.qualityGroups.append(toggle);
   }
 }
 function renderPresets(info) {
