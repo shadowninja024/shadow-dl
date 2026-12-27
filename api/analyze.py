@@ -2,7 +2,7 @@
 Cookies come from the YT_COOKIES env secret (never in code/GitHub).
 Returns trimmed info incl. direct format URLs for instant downloads.
 Browser engine remains the fallback in the frontend."""
-import json, os, tempfile
+import json, os, shutil, tempfile
 from http.server import BaseHTTPRequestHandler
 
 FMT_KEYS = ("format_id","ext","height","width","fps","vcodec","acodec","tbr","abr","vbr","filesize","filesize_approx","format_note","url","protocol")
@@ -24,7 +24,7 @@ def analyze(url):
     out["formats"] = [{k: f.get(k) for k in FMT_KEYS} for f in (info.get("formats") or []) if f.get("url")]
     if info.get("entries"):
         out["entries"] = [{"id": e.get("id"), "title": e.get("title"), "url": e.get("url") or e.get("webpage_url")} for e in info["entries"] if e]
-    return out
+    out["_node"]=shutil.which("node"); out["_deno"]=shutil.which("deno"); return out
 
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -38,7 +38,7 @@ class handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "Valid http(s) link required"})
             self._send(200, analyze(url))
         except Exception as e:
-            self._send(502, {"error": str(e)[:400], "cookies_env_present": bool(os.environ.get("YT_COOKIES")), "cookies_env_len": len(os.environ.get("YT_COOKIES",""))})
+            self._send(502, {"error": str(e)[:400], "cookies_env_present": bool(os.environ.get("YT_COOKIES")), "cookies_env_len": len(os.environ.get("YT_COOKIES","")), "node": shutil.which("node"), "deno": shutil.which("deno")})
     def _send(self, code, obj):
         data = json.dumps(obj).encode()
         self.send_response(code)
