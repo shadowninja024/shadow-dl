@@ -18,7 +18,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg>
       </span>
       <span class="brand-name">Shadow<span>DL</span></span>
-      <span class="version-badge" title="Version">v1.1.0</span>
+      <span class="version-badge" title="Version">v1.1.1</span>
     </a>
     <button id="installBtn" class="ghost-btn" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v6"/><path d="m9 10.5 3 3 3-3"/></svg>
@@ -115,6 +115,11 @@
       </div>
     </section>
 
+    <details class="card fold log-fold" id="logFold" hidden>
+      <summary>Debug log — only needed if something fails</summary>
+      <pre id="logBox" aria-live="off"></pre>
+    </details>
+
     <details class="card fold" id="advancedFold">
       <summary>Advanced — cookies for sign-in-only content</summary>
       <p class="hint">Some videos need a logged-in session. You can load a Netscape <code>cookies.txt</code> exported from your own browser. It stays in this tab's memory only, is never saved, and is sent through this site's relay to the target site — only use cookies you trust this site with, ideally from a throwaway account.</p>
@@ -148,6 +153,7 @@
     <details class="card fold" id="changelogFold">
       <summary>Changelog</summary>
       <ul class="plain-list">
+        <li><strong>v1.1.1 — 2026-12-27:</strong> Debug log moved up next to the result/error area and hidden until there is something to show; it no longer sits below the footer looking like a second changelog.</li>
         <li><strong>v1.1.0 — 2026-12-27:</strong> All qualities list — after analyzing, every real format the site offers is shown (Video + Audio, Video with best audio added, Audio only) with resolution, codec, bitrate and size; tap any row to download exactly that quality. Quick presets remain, and queue/playlist downloads still use presets.</li>
         <li><strong>v1.0.0 — 2026-12-27:</strong> First release. Browser-side yt-dlp + ffmpeg.wasm, MP4/MP3/M4A presets with size estimates, multi-link queue, subtitles, thumbnail + MP3 cover/tags, cookies.txt import (memory only), local history, installable PWA with share target, Vercel CORS relay.</li>
       </ul>
@@ -155,14 +161,9 @@
 
     <footer class="footer">
       <p>Only download content you own or have the rights to save. Respect each site's terms and copyright law.</p>
-      <p>ShadowDL v1.1.0 · Open source under <a href="https://github.com/shadowninja024/shadow-dl" rel="noopener">AGPL-3.0</a> · Powered by <a href="https://github.com/Project516/yt-dlp-wasm" rel="noopener">yt-dlp-wasm</a> and <a href="https://github.com/yt-dlp/yt-dlp" rel="noopener">yt-dlp</a></p>
+      <p>ShadowDL v1.1.1 · Open source under <a href="https://github.com/shadowninja024/shadow-dl" rel="noopener">AGPL-3.0</a> · Powered by <a href="https://github.com/Project516/yt-dlp-wasm" rel="noopener">yt-dlp-wasm</a> and <a href="https://github.com/yt-dlp/yt-dlp" rel="noopener">yt-dlp</a></p>
     </footer>
   </main>
-
-  <details class="card fold log-fold" id="logFold">
-    <summary>Technical log</summary>
-    <pre id="logBox" aria-live="off"></pre>
-  </details>
 
   <script type="module" src="/src/main.js"></script>
 </body>

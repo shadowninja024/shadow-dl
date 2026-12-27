@@ -20,7 +20,7 @@ const els = {
   subs: $('subsSelect'), thumbCheck: $('thumbCheck'),
   cookiesInput: $('cookiesInput'), cookiesClear: $('cookiesClearBtn'), cookiesState: $('cookiesState'),
   historyCard: $('historyCard'), historyList: $('historyList'), historyClear: $('historyClearBtn'),
-  log: $('logBox'), drop: $('dropCard'), install: $('installBtn'),
+  log: $('logBox'), logFold: $('logFold'), drop: $('dropCard'), install: $('installBtn'),
 };
 
 // ---------- state ----------
@@ -54,6 +54,7 @@ const fmtDuration = (s) => {
 const fmtEta = (s) => (s == null || !Number.isFinite(s) ? '' : ` · ${fmtDuration(s)} left`);
 function setStatus(text) { els.status.textContent = text ?? ''; }
 function logLine(line) {
+  if (els.logFold) els.logFold.hidden = false;
   els.log.textContent += `${line}\n`;
   els.log.scrollTop = els.log.scrollHeight;
 }
