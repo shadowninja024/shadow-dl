@@ -460,6 +460,21 @@ async function analyze(url) {
     throw lastError;
   }
 }
+
+// Fast path: native yt-dlp on Vercel returns qualities in seconds.
+// Falls back to the in-browser engine if the server path fails.
+async function analyzeFast(url) {
+  const t0 = performance.now();
+  const res = await fetch('/api/analyze', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.formats?.length) throw new Error(data.error || `Fast analyze failed (${res.status})`);
+  logLine(`Fast analyze in ${((performance.now() - t0) / 1000).toFixed(1)}s — ${data.formats.length} formats`);
+  return data;
+}
 async function analyzeWithRelayFallback(url) {
   try {
     return await analyze(url);
@@ -533,7 +548,9 @@ els.analyze.onclick = async () => {
   els.errorCard.hidden = true;
   setBusy(true);
   try {
-    const info = await analyzeWithRelayFallback(urls[0]);
+    let info;
+    try { setStatus('Analyzing link…'); info = await analyzeFast(urls[0]); }
+    catch (fastError) { logLine(`Fast analyze unavailable (${fastError.message}) — using browser engine`); info = await analyzeWithRelayFallback(urls[0]); }
     showInfo(info, urls[0]);
     setStatus(urls.length > 1
       ? `Showing first link. ${urls.length} links queued — use the queue button to download all.`
@@ -549,6 +566,18 @@ els.download.onclick = async () => {
   const options = selectedFormat ? exactFormatOptions(selectedFormat) : presetOptions(preset);
   els.errorCard.hidden = true;
   els.doneBox.hidden = true;
+  const f = selectedFormat;
+  if (f?.url && (f.acodec !== 'none' && f.acodec)) {
+    // Ready file (video+audio or audio-only): download starts immediately.
+    const name = `${(currentInfo.title ?? 'shadowdl').replace(/[\\/:*?"<>|]/g, '_').slice(0, 100)}.${f.ext ?? 'mp4'}`;
+    const a = document.createElement('a');
+    a.href = `${RELAYS[0]}?url=${encodeURIComponent(f.url)}&dl=${encodeURIComponent(name)}`;
+    a.download = name; document.body.append(a); a.click(); a.remove();
+    setStatus(`Downloading ${label} — check your downloads.`);
+    logLine(`Instant download started: ${name}`);
+    saveHistory({ title: currentInfo.title ?? currentUrl, url: currentUrl, preset: label, date: Date.now() });
+    return;
+  }
   setBusy(true);
   setStatus(`Downloading ${label}…`);
   try {

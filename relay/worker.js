@@ -112,10 +112,17 @@ export default {
         redirect: 'manual',
       });
     } catch (e) { return refuse(502, `Fetching the target failed: ${e.message}`); }
-    return new Response(upstream.body, { headers: { ...cors,
+    const dl = new URL(request.url).searchParams.get('dl');
+    const respHeaders = { ...cors,
       'Cache-Control': 'no-store',
       'X-Ytdlp-Status': String(upstream.status),
       'X-Ytdlp-Reason': upstream.statusText ?? '',
-      'X-Ytdlp-Response-Headers': asciiJson([...upstream.headers]) } });
+      'X-Ytdlp-Response-Headers': asciiJson([...upstream.headers]) };
+    if (dl) { // instant browser download that starts immediately
+      respHeaders['Content-Disposition'] = `attachment; filename="${dl.replace(/["\\\r\n]/g, '_').slice(0, 150)}"`;
+      const ct = upstream.headers.get('content-type'); if (ct) respHeaders['Content-Type'] = ct;
+      const cl = upstream.headers.get('content-length'); if (cl) respHeaders['Content-Length'] = cl;
+    }
+    return new Response(upstream.body, { headers: respHeaders });
   },
 };

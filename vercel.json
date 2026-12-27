@@ -5,6 +5,9 @@
   "functions": {
     "api/proxy.js": {
       "maxDuration": 300
+    },
+    "api/analyze.py": {
+      "maxDuration": 60
     }
   },
   "headers": [
