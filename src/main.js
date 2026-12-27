@@ -27,6 +27,11 @@ const els = {
 let engine = null;
 let enginePromise = null;
 let cookiesText = '';
+// Cloudflare relay first (Vercel/AWS IPs are YouTube bot-checked);
+// the same-origin Vercel relay stays as fallback.
+const RELAYS = ['https://shadow-dl-relay.shadowninja.workers.dev'];
+let relayIndex = 0;
+const relayUrl = () => RELAYS[relayIndex] ?? `${location.origin}/api/proxy`;
 let currentInfo = null;
 let currentUrl = '';
 let selectedPreset = 'mp4-720';
@@ -102,7 +107,7 @@ async function getEngine() {
   if (!enginePromise) {
     setStatus('Loading downloader engine… (first time ~20 MB, then cached)');
     enginePromise = createYtDlp({
-      corsProxy: `${location.origin}/api/proxy`,
+      corsProxy: relayUrl(),
       storage: 'opfs',
       snapshotURL: '/ytdlp/snapshot.bin',
       cookies: cookiesText || undefined,
@@ -421,6 +426,20 @@ async function analyze(url) {
     throw lastError;
   }
 }
+async function analyzeWithRelayFallback(url) {
+  try {
+    return await analyze(url);
+  } catch (error) {
+    const msg = String(error?.message ?? error);
+    if (relayIndex < RELAYS.length && /CORS proxy|fetch failed|Failed to fetch|Origin not allowed/i.test(msg)) {
+      relayIndex += 1;
+      resetEngine();
+      setStatus('Relay unreachable — switching to backup relay…');
+      return analyze(url);
+    }
+    throw error;
+  }
+}
 function showInfo(info, url) {
   currentInfo = info;
   currentUrl = url;
@@ -480,7 +499,7 @@ els.analyze.onclick = async () => {
   els.errorCard.hidden = true;
   setBusy(true);
   try {
-    const info = await analyze(urls[0]);
+    const info = await analyzeWithRelayFallback(urls[0]);
     showInfo(info, urls[0]);
     setStatus(urls.length > 1
       ? `Showing first link. ${urls.length} links queued — use the queue button to download all.`
@@ -554,7 +573,7 @@ els.queueBtn.onclick = async () => {
     const titleEl = rows[i].querySelector('.q-title');
     try {
       state.textContent = 'Analyzing…'; state.className = 'q-state run';
-      const info = await analyze(urls[i]);
+      const info = await analyzeWithRelayFallback(urls[i]);
       titleEl.textContent = info.title ?? urls[i];
       state.textContent = 'Downloading…';
       const files = await runDownload(info, urls[i], presetOptions(preset), (event) => {
