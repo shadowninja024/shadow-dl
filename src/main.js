@@ -600,6 +600,16 @@ els.analyze.onclick = async () => {
 els.download.onclick = async () => {
   if (!currentInfo) return;
   const preset = PRESETS.find((p) => p.id === selectedPreset);
+  const estSize = selectedFormat?.sizeBytes
+    ?? (preset.kind === 'mp3' && currentInfo.duration
+      ? preset.bitrate * 1000 / 8 * currentInfo.duration
+      : formatSize(currentInfo, preset.height, preset.kind === 'audio'));
+  if (estSize > 1_000_000_000
+      && !confirm(`Heavy file: about ${fmtBytes(estSize)}.
+
+It downloads and merges in this tab — please stay on this tab (don't switch apps) until it finishes, or the browser may stop it.
+
+Continue?`)) return;
   const label = currentSelectionLabel();
   const options = selectedFormat ? exactFormatOptions(selectedFormat) : presetOptions(preset);
   els.errorCard.hidden = true;
